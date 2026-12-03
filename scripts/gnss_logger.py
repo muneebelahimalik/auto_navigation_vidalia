@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 import time
 from pathlib import Path
@@ -74,6 +75,9 @@ def _client(port: int):
 
 async def _list_uris(port: int, timeout: float) -> list:
     """[(path, query), ...] the service on ``port`` publishes; [] if not farm-ng."""
+    # Probing non-farm-ng ports is expected to fail (e.g. a 403 from a web
+    # service); keep those probes quiet.
+    logging.getLogger(f"probe{port}/client").setLevel(logging.CRITICAL)
     try:
         uris = await asyncio.wait_for(_client(port).list_uris(), timeout=timeout)
     except BaseException:                      # not a farm-ng service / no reply
