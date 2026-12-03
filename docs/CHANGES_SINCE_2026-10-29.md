@@ -193,12 +193,23 @@ heading froze is unknown (GPS corrections were connected that day; the
 Brain's internet was dropping) — the new `filt_hdg_deg` / `filt_fresh`
 telemetry will show it if it happens again.
 
-Fix (`navigation/headland.py`): after 60° of wheel rotation, an IMU that has
-seen < 15 % of it is declared frozen for that turn and the turn uses the
+Fix (`navigation/headland.py`): once the wheel heading has turned 90°, an IMU
+that has moved < 5° is declared frozen for that turn and the turn uses the
 wheel heading × `--turn-scrub-comp` (status `rot=…[wheel]`, telemetry
-`turn_imu_frozen`).  A live IMU under heavy slip (body 0.35× the wheel) is not
-flagged.  Tests `test_frozen_imu_falls_back_to_wheel_and_ends_near_half_turn`,
-`test_heavy_slip_with_live_imu_is_not_called_frozen`.
+`turn_imu_frozen`).  (First version used "< 15 % of the wheel rotation" —
+too close to a real mud stall, see below.)  Tests
+`test_frozen_imu_falls_back_to_wheel_and_ends_near_half_turn`,
+`test_heavy_slip_with_live_imu_is_not_called_frozen`,
+`test_mud_stall_with_live_imu_is_not_called_frozen`.
+
+**Same day, RL re-run `run_rl_20261203_211118` (wet headland):** turn 1
+completed (177°, IMU), bed 2 tracked 162 m at 8.3 cm, turn 2 ran out of arc
+budget at a real 127°.  The IMU was live (`filt_hdg_deg` moving); the robot
+itself stalled three times for 4–6 s each while the wheels kept turning: real
+rotation was only 16 % of the commanded rotation (127° for 805°; turn 1 31 %;
+dry November turns ~45 %).  The arc cap (`--headland-arc-cap 4.5` = 12.9 m of
+commanded arc) was spent before 178°.  Wet-headland option:
+`--headland-arc-cap 7` (20 m) — the turn keeps trying instead of stopping.
 
 ## Next field visit — what to run, in order
 

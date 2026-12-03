@@ -329,3 +329,12 @@ def test_heavy_slip_with_live_imu_is_not_called_frozen():
     turn, _, body = _run_arc(filt, body_ratio=0.35, stop_deg=178)
     assert not turn.imu_frozen and turn.heading_source_name == "imu"
     assert turn.heading_rotation == pytest.approx(abs(body), abs=0.05)
+
+
+def test_mud_stall_with_live_imu_is_not_called_frozen():
+    """Field 2026-12-03 turn 2 (wet headland): the body turned only ~16 % of the
+    wheel heading.  That is a real stall — the IMU must stay in charge, or the
+    wheel fallback would end the turn at a real ~127°."""
+    filt = FakeFilter(fresh=True)
+    turn, _, body = _run_arc(filt, body_ratio=0.16, stop_deg=178)
+    assert not turn.imu_frozen and turn.heading_source_name == "imu"

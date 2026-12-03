@@ -50,8 +50,8 @@ def _ang_norm(a: float) -> float:
 
 
 # Frozen-IMU detection (see HeadlandTurn._accumulate_heading).
-IMU_CHECK_WHEEL_DEG = 60.0
-IMU_FROZEN_RATIO = 0.15
+IMU_CHECK_WHEEL_DEG = 90.0
+IMU_FROZEN_DEG = 5.0
 
 
 class HeadlandTurn:
@@ -209,13 +209,14 @@ class HeadlandTurn:
                 self._cum_imu += abs(_ang_norm(icur - self._imu_prev))
             self._imu_prev = icur
             self._imu_ok = True
-        # Frozen-IMU check: on a real arc the body turns ≥ ~0.4× the wheel
-        # heading (scrub_comp ≈ 0.45–0.5); an IMU that has seen < 15 % of it
-        # after 60° of wheel rotation is not following the robot.  Sticky for
-        # the rest of this turn.
+        # Frozen-IMU check: after 90° of wheel rotation a live IMU has moved
+        # well over 5° even in mud (field 2026-12-03, wet headland: the body
+        # turned only 16 % of the wheel heading — 127° for 805° — and that is a
+        # REAL stall, not a frozen sensor).  A frozen filter reads ~0°.
+        # Sticky for the rest of this turn.
         if (self._imu_ok and not self._imu_frozen
                 and self._cum_wheel >= math.radians(IMU_CHECK_WHEEL_DEG)
-                and self._cum_imu < IMU_FROZEN_RATIO * self._cum_wheel):
+                and self._cum_imu < math.radians(IMU_FROZEN_DEG)):
             self._imu_frozen = True
             print(f"\n[headland] IMU heading not following the turn "
                   f"({math.degrees(self._cum_imu):.0f}° IMU vs "
