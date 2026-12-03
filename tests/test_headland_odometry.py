@@ -291,3 +291,41 @@ def test_arc_cap_flag_reaches_the_turn(monkeypatch):
                        rows=3, headland=True, odometry=FakeOdo(),
                        headland_arc_cap=4.5)
     assert nav._headland_turn.max_turn_frac == 4.5
+
+
+def _run_arc(filt, body_ratio, stop_deg, scrub_comp=0.5, frozen=False):
+    odo = FakeOdo()
+    turn = _make(odo, exit_dist=0.0, turn_radius=0.915, heading_source=filt,
+                 scrub_comp=scrub_comp, max_turn_frac=4.5)
+    turn.begin(-1.0)
+    dt, body = 0.1, 0.0
+    for _ in range(5000):
+        v, w = turn.step(dt)
+        if turn.done:
+            break
+        body += w * dt * body_ratio
+        if not frozen:
+            filt.heading = body
+        odo.apply(v, w, dt)
+        if turn.heading_rotation >= math.radians(stop_deg):
+            break
+    return turn, odo, body
+
+
+def test_frozen_imu_falls_back_to_wheel_and_ends_near_half_turn():
+    """Field 2026-12-03 (RL run): FilterState kept arriving (fresh) but its
+    heading never changed, so rot stayed 0° and the robot arced ~360° to the
+    arc cap.  A frozen IMU must hand over to the wheel heading × scrub_comp."""
+    filt = FakeFilter(fresh=True)
+    filt.heading = 1.234                          # constant, like the field log
+    turn, odo, body = _run_arc(filt, body_ratio=0.45, stop_deg=178, frozen=True)
+    assert turn.imu_frozen and turn.heading_source_name == "wheel"
+    assert not turn.done                          # ended by heading, not the arc cap
+    assert math.degrees(abs(body)) == pytest.approx(160, abs=25)
+
+
+def test_heavy_slip_with_live_imu_is_not_called_frozen():
+    filt = FakeFilter(fresh=True)
+    turn, _, body = _run_arc(filt, body_ratio=0.35, stop_deg=178)
+    assert not turn.imu_frozen and turn.heading_source_name == "imu"
+    assert turn.heading_rotation == pytest.approx(abs(body), abs=0.05)

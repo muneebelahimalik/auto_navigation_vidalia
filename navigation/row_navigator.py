@@ -1359,7 +1359,13 @@ class RowNavigator:
                 rec["turn_rot_deg"] = round(math.degrees(t.heading_rotation), 1)
                 rec["turn_arc_m"] = round(t.arc_len, 3)
                 rec["turn_src"] = t.heading_source_name
+                rec["turn_imu_frozen"] = bool(t.imu_frozen)
                 rec["reacq"] = int(self._reacq_count)
+        hs = getattr(self._headland_turn, "heading_source", None) \
+            if self._headland_turn is not None else None
+        if hs is not None and getattr(hs, "available", False):
+            rec["filt_hdg_deg"] = round(math.degrees(float(hs.heading)), 2)
+            rec["filt_fresh"] = bool(getattr(hs, "fresh", False))
         if self.ekf is not None:
             rec["ekf_std_lat"] = round(float(self.ekf.std_lateral), 4)
             rec["ekf_conv"] = bool(self.ekf.converged)

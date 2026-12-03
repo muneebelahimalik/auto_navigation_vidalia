@@ -49,6 +49,11 @@ def _ang_norm(a: float) -> float:
     return (a + math.pi) % (2.0 * math.pi) - math.pi
 
 
+# Frozen-IMU detection (see HeadlandTurn._accumulate_heading).
+IMU_CHECK_WHEEL_DEG = 60.0
+IMU_FROZEN_RATIO = 0.15
+
+
 class HeadlandTurn:
     """IMU-measured large-radius arc U-turn driver.
 
@@ -114,6 +119,7 @@ class HeadlandTurn:
         self._imu_prev = None
         self._wheel_prev = None
         self._imu_ok = False      # filter heading was fresh during the arc
+        self._imu_frozen = False  # fresh messages but the heading never moved
 
     # ------------------------------------------------------------------
     def begin(self, turn_sign: float) -> None:
@@ -124,6 +130,7 @@ class HeadlandTurn:
         self._imu_prev = None
         self._wheel_prev = None
         self._imu_ok = False
+        self._imu_frozen = False
         self._phase = "EXIT"
         self._d0 = float(self.odometry.distance)
 
@@ -161,7 +168,7 @@ class HeadlandTurn:
         wheel-odometry heading scaled by ``scrub_comp`` (the skid-steer arc
         over-reports, so scrub_comp < 1 brings it down to the real rotation).
         """
-        if self._imu_ok:
+        if self._imu_ok and not self._imu_frozen:
             return self._cum_imu
         return self._cum_wheel * self.scrub_comp
 
@@ -172,7 +179,14 @@ class HeadlandTurn:
 
     @property
     def heading_source_name(self) -> str:
-        return "imu" if self._imu_ok else "wheel"
+        return "imu" if (self._imu_ok and not self._imu_frozen) else "wheel"
+
+    @property
+    def imu_frozen(self) -> bool:
+        """The filter kept publishing but its heading did not follow the turn
+        (field 2026-12-03: heading constant for a 55 s arc → the turn arced
+        ~360° to the arc cap).  The turn then uses the wheel heading."""
+        return self._imu_frozen
 
     # ------------------------------------------------------------------
     def finish(self) -> None:
@@ -195,6 +209,18 @@ class HeadlandTurn:
                 self._cum_imu += abs(_ang_norm(icur - self._imu_prev))
             self._imu_prev = icur
             self._imu_ok = True
+        # Frozen-IMU check: on a real arc the body turns ≥ ~0.4× the wheel
+        # heading (scrub_comp ≈ 0.45–0.5); an IMU that has seen < 15 % of it
+        # after 60° of wheel rotation is not following the robot.  Sticky for
+        # the rest of this turn.
+        if (self._imu_ok and not self._imu_frozen
+                and self._cum_wheel >= math.radians(IMU_CHECK_WHEEL_DEG)
+                and self._cum_imu < IMU_FROZEN_RATIO * self._cum_wheel):
+            self._imu_frozen = True
+            print(f"\n[headland] IMU heading not following the turn "
+                  f"({math.degrees(self._cum_imu):.0f}° IMU vs "
+                  f"{math.degrees(self._cum_wheel):.0f}° wheel) — using the wheel heading "
+                  f"× {self.scrub_comp:g}")
 
     # ------------------------------------------------------------------
     def _arc_command(self) -> tuple[float, float]:

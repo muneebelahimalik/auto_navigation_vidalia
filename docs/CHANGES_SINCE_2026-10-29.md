@@ -180,6 +180,26 @@ replayed open-loop through every controller.
 - Every learned policy steers 2.7–4× pursuit's effort on the real estimates:
   open-loop they react to estimate noise that pursuit's 2 m look-ahead filters.
 
+## Field 2026-12-03 — frozen IMU heading during a U-turn
+
+RL run `run_rl_20261203_203344` (left-first): bed 1 tracked well (165 m,
+8.6 cm RMSE, 2.3° heading), then the first U-turn never ended.  Telemetry:
+`turn_src=imu` but `turn_rot_deg` stayed **0.0 for the whole 55 s / 13 m
+arc** — the filter service kept publishing (so it counted as fresh) but its
+heading did not change.  The robot arced ~360° until the arc cap stopped it.
+Not caused by the controller (RL only steers FOLLOW) and not by the bed end.
+Pure pursuit's three turns earlier the same day worked.  Why the filter
+heading froze is unknown (GPS corrections were connected that day; the
+Brain's internet was dropping) — the new `filt_hdg_deg` / `filt_fresh`
+telemetry will show it if it happens again.
+
+Fix (`navigation/headland.py`): after 60° of wheel rotation, an IMU that has
+seen < 15 % of it is declared frozen for that turn and the turn uses the
+wheel heading × `--turn-scrub-comp` (status `rot=…[wheel]`, telemetry
+`turn_imu_frozen`).  A live IMU under heavy slip (body 0.35× the wheel) is not
+flagged.  Tests `test_frozen_imu_falls_back_to_wheel_and_ends_near_half_turn`,
+`test_heavy_slip_with_live_imu_is_not_called_frozen`.
+
 ## Next field visit — what to run, in order
 
 1. `bash scripts/field_speed_test.sh` (robot parked on a bed, ~5 min, does
