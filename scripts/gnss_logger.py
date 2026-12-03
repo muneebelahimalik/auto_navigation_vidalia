@@ -21,7 +21,10 @@ Each line of gnss/gnss_<ts>.jsonl:
 Usage (brain, second terminal, farm-ng venv):
     python3 scripts/gnss_logger.py --discover    # list every service + topic, then exit
     python3 scripts/gnss_logger.py               # log GPS topics until Ctrl+C
+    nice -n 10 python3 scripts/gnss_logger.py    # same, lower CPU priority than driving
     python3 scripts/gnss_logger.py --port P --path /x --query service_name=gps   # explicit
+The status line shows the live position quality (reported accuracy, satellites,
+status flags as published).  Check a finished log with scripts/gnss_check.py.
 """
 from __future__ import annotations
 
@@ -87,6 +90,26 @@ async def discover(timeout: float = 1.5) -> dict:
     return found
 
 
+_LAST: dict = {}                               # latest position message (status line only)
+
+
+def quality_text(d: dict) -> str:
+    """Short live quality summary of a position message, using only the fields
+    it actually carries: reported horizontal accuracy, satellites, and the
+    names of the status flags that are set (as published, e.g. diff_soln).
+    Any flag whose name mentions 'carr' (carrier phase = RTK float/fixed) is
+    shown first."""
+    acc = d.get("horizontal_accuracy")
+    sats = d.get("num_satellites")
+    st = d.get("status") or {}
+    flags = [k for k, v in st.items() if v not in (False, 0, None, "")]
+    carr = [f"{k}={st[k]}" for k in st if "carr" in k.lower()]
+    acc_s = f"acc {float(acc) * 100:.1f} cm" if acc is not None else "acc ?"
+    return " ".join([acc_s, f"sats {sats if sats is not None else '?'}",
+                     ("RTK " + ",".join(carr)) if carr else "no RTK flag",
+                     "[" + ",".join(f for f in flags if "carr" not in f.lower()) + "]"])
+
+
 def _to_dict(msg) -> dict:
     from google.protobuf.json_format import MessageToDict
     try:
@@ -108,6 +131,8 @@ async def _log_topic(port, path, query, out, counts, show_first):
                                       "port": port, "path": path, "query": query,
                                       "type": type(msg).__name__, "msg": d}) + "\n")
                 counts[key] = counts.get(key, 0) + 1
+                if "horizontal_accuracy" in d:     # position message → live quality line
+                    _LAST["pvt"] = d
                 if show_first and counts[key] == 1:
                     print(f"\n[gnss] first message on {key} ({type(msg).__name__}):")
                     print(json.dumps(d, indent=1)[:3000])
@@ -155,7 +180,8 @@ async def run(args) -> None:
                 await asyncio.sleep(1.0)
                 el = time.monotonic() - t0
                 s = "  ".join(f"{k.split('?')[0]}={n} ({n / el:.1f}/s)" for k, n in counts.items())
-                print(f"\r[gnss] {el:6.0f}s  {s or 'waiting for messages…'}   ", end="")
+                q = quality_text(_LAST["pvt"]) if "pvt" in _LAST else ""
+                print(f"\r[gnss] {el:6.0f}s  {s or 'waiting for messages…'}  {q}   ", end="")
         finally:
             for t in tasks:
                 t.cancel()

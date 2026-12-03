@@ -224,8 +224,13 @@ gives the path between stations and through the U-turns.
 3. **Antenna lever arm:** mount the antenna on the robot's **centreline**
    (then heading does not affect the cross-track position); tape its
    forward/side offset from the robot centre and write it down.
+   Check with the logs: `python3 scripts/gnss_check.py gnss/gnss_<ts>.jsonl
+   --static` (parked 10 min) and `--baseline A:B C:D --taped 10.0` (antenna
+   over stake A during seconds A–B, over stake B during C–D).
 4. **Log it on the side** (read-only, separate terminal, does not affect
-   driving): `python3 scripts/gnss_logger.py` before the run, Ctrl+C after.
+   driving): `nice -n 10 python3 scripts/gnss_logger.py` before the run,
+   Ctrl+C after.  Its status line shows the live accuracy, satellites and
+   status flags; `gnss_check.py` summarises a finished log.
    Each line carries `mono`, the **same clock** as the robot's
    `telemetry.jsonl`, so the GPS track joins the robot log exactly.
 5. **Use:** per bed, the RTK track's deviation from its best-fit straight line
