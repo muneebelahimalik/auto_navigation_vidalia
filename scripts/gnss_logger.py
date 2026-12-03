@@ -94,23 +94,43 @@ async def discover(timeout: float = 1.5) -> dict:
     return found
 
 
-_LAST: dict = {}                               # latest position message (status line only)
+_LAST: dict = {}                               # latest position / relposned message (status line only)
+
+# Carrier-phase solution code in the base-relative message ("carr_soln").  The
+# field mirrors u-blox UBX-NAV-RELPOSNED carrSoln: 0 = none, 1 = float,
+# 2 = fixed.  protobuf drops zero values, so a relposned message WITHOUT the
+# field means 0.
+CARR_NAMES = {0: "none", 1: "FLOAT", 2: "FIXED"}
 
 
-def quality_text(d: dict) -> str:
+def rel_carr(rel: dict | None):
+    """carr_soln of a base-relative message (None if no such message)."""
+    if rel is None:
+        return None
+    try:
+        return int(rel.get("carr_soln", 0))
+    except (TypeError, ValueError):
+        return None
+
+
+def quality_text(d: dict, rel: dict | None = None) -> str:
     """Short live quality summary of a position message, using only the fields
     it actually carries: reported horizontal accuracy, satellites, and the
     names of the status flags that are set (as published, e.g. diff_soln).
     Any flag whose name mentions 'carr' (carrier phase = RTK float/fixed) is
-    shown first."""
+    shown first.  With the latest base-relative message, its carrier-phase
+    solution (carr_soln none / FLOAT / FIXED) leads the line."""
     acc = d.get("horizontal_accuracy")
     sats = d.get("num_satellites")
     st = d.get("status") or {}
     flags = [k for k, v in st.items() if v not in (False, 0, None, "")]
     carr = [f"{k}={st[k]}" for k in st if "carr" in k.lower()]
     acc_s = f"acc {float(acc) * 100:.1f} cm" if acc is not None else "acc ?"
-    return " ".join([acc_s, f"sats {sats if sats is not None else '?'}",
-                     ("RTK " + ",".join(carr)) if carr else "no RTK flag",
+    c = rel_carr(rel)
+    head = [f"RTK {CARR_NAMES.get(c, c)}"] if c is not None else []
+    return " ".join(head + [acc_s, f"sats {sats if sats is not None else '?'}",
+                     ("RTK " + ",".join(carr)) if carr
+                     else ("no RTK flag" if c is None else "pvt:"),
                      "[" + ",".join(f for f in flags if "carr" not in f.lower()) + "]"])
 
 
@@ -137,6 +157,8 @@ async def _log_topic(port, path, query, out, counts, show_first):
                 counts[key] = counts.get(key, 0) + 1
                 if "horizontal_accuracy" in d:     # position message → live quality line
                     _LAST["pvt"] = d
+                elif "rel_pos_valid" in d or "carr_soln" in d or "relative_pose_north" in d:
+                    _LAST["rel"] = d
                 if show_first and counts[key] == 1:
                     print(f"\n[gnss] first message on {key} ({type(msg).__name__}):")
                     print(json.dumps(d, indent=1)[:3000])
@@ -183,9 +205,10 @@ async def run(args) -> None:
             while True:
                 await asyncio.sleep(1.0)
                 el = time.monotonic() - t0
-                s = "  ".join(f"{k.split('?')[0]}={n} ({n / el:.1f}/s)" for k, n in counts.items())
-                q = quality_text(_LAST["pvt"]) if "pvt" in _LAST else ""
-                print(f"\r[gnss] {el:6.0f}s  {s or 'waiting for messages…'}  {q}   ", end="")
+                n = sum(counts.values())
+                s = f"{len(counts)} topics {n / el:.1f} msg/s" if n else "waiting for messages…"
+                q = quality_text(_LAST["pvt"], _LAST.get("rel")) if "pvt" in _LAST else ""
+                print(f"\r[gnss] {el:6.0f}s  {q}  ({s})   ", end="")
         finally:
             for t in tasks:
                 t.cancel()

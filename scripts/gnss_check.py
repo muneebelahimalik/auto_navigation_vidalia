@@ -14,7 +14,10 @@ Reports, for the position messages (those with ``latitude`` /
     (e.g. ``diff_soln``) — any flag whose name mentions ``carr`` (carrier
     phase, i.e. RTK float / fixed) is listed explicitly;
   * reported horizontal accuracy (p5 / p50 / p95) and satellites;
-  * base-relative accuracy from ``/relposned`` messages if present;
+  * base-relative accuracy from ``/relposned`` messages if present, and their
+    carrier-phase solution ``carr_soln`` (u-blox RELPOSNED convention:
+    0 none, 1 FLOAT, 2 FIXED; protobuf omits 0) — the position message's
+    status flags do NOT carry it on the farm-ng GPS service;
   * a verdict.  An RTK solution normally reports ~1-3 cm accuracy; reported
     accuracy and flags are NOT proof — run the static and baseline tests:
 
@@ -88,10 +91,37 @@ def summarise(pos, rel) -> dict:
                        for _, m in rel])
         out["rel_acc_p"] = np.nanpercentile(ra, [5, 50, 95]) if np.isfinite(ra).any() else None
         out["rel_valid"] = float(np.mean([bool(m.get("rel_pos_valid")) for _, m in rel]))
+        cs = Counter()
+        for _, m in rel:
+            try:
+                cs[int(m.get("carr_soln", 0))] += 1
+            except (TypeError, ValueError):
+                cs["?"] += 1
+        out["rel_carr"] = cs
     return out
 
 
+CARR_NAMES = {0: "none", 1: "FLOAT", 2: "FIXED"}
+
+
 def verdict(s: dict) -> str:
+    rc = s.get("rel_carr")
+    if rc:
+        n = sum(rc.values())
+        fixed, flt = rc.get(2, 0) / n, rc.get(1, 0) / n
+        p50 = s["acc_p"][1] if s["acc_p"] is not None else float("nan")
+        if fixed >= 0.95:
+            head = f"RTK FIXED {100 * fixed:.0f} % of the time"
+        elif fixed > 0:
+            head = (f"RTK FIXED only {100 * fixed:.0f} % of the time (FLOAT {100 * flt:.0f} %) "
+                    f"— use only the FIXED stretches")
+        elif flt > 0:
+            head = (f"RTK FLOAT only ({100 * flt:.0f} %), never FIXED — decimetre level, "
+                    f"NOT ground-truth grade")
+        else:
+            head = "NO carrier-phase solution: differential or standalone only"
+        return (f"{head}; median reported accuracy {p50 * 100:.1f} cm.  Reported values are "
+                f"not proof — verify with --static and --baseline before using as ground truth.")
     rtk_fixed = any("fix" in k.lower() and "=" in k and k.split("=", 1)[1] not in ("False", "0")
                     for k in s["carr"])
     rtk_any = bool(s["carr"])
@@ -144,6 +174,10 @@ def main() -> None:
         p = s["rel_acc_p"] * 100
         print(f"base-relative accuracy (max of N/E): p5 {p[0]:.1f}  p50 {p[1]:.1f}  p95 {p[2]:.1f} cm; "
               f"valid {100 * s['rel_valid']:.0f} %")
+    if s.get("rel_carr"):
+        n = sum(s["rel_carr"].values())
+        print("base-relative carrier solution (carr_soln): " + ", ".join(
+            f"{CARR_NAMES.get(k, k)} {100 * v / n:.0f} %" for k, v in sorted(s["rel_carr"].items(), key=str)))
     print("VERDICT: " + verdict(s))
 
     lat = np.array([float(m["latitude"]) for _, m in pos])

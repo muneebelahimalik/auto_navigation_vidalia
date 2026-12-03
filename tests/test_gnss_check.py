@@ -65,3 +65,30 @@ def test_logger_quality_line_uses_only_published_fields():
     assert "acc 1.2 cm" in q and "sats 17" in q and "carr_soln_fixed=True" in q
     q = quality_text({"horizontal_accuracy": 0.7, "status": {"diff_soln": True}})
     assert "no RTK flag" in q and "diff_soln" in q and "sats ?" in q
+
+
+def _add_rel(path, n, carr):
+    with open(path, "a") as f:
+        for i in range(n):
+            m = {"relative_pose_north": 3.0, "accuracy_north": 0.05, "accuracy_east": 0.06,
+                 "rel_pos_valid": True}
+            if carr:                                   # protobuf omits a zero carr_soln
+                m["carr_soln"] = carr
+            f.write(json.dumps({"mono": 100.0 + 0.4 * i, "path": "/relposned", "msg": m}) + "\n")
+
+
+def test_relposned_carrier_solution_drives_verdict(tmp_path):
+    for carr, word in ((1, "FLOAT only"), (2, "RTK FIXED 100"), (0, "NO carrier-phase")):
+        p = tmp_path / f"g{carr}.jsonl"
+        _write(p, acc=0.07, status={"gnss_fix_ok": True, "diff_soln": True})
+        _add_rel(p, 100, carr)
+        s = summarise(*load(str(p))[:2])
+        assert word in verdict(s), (carr, verdict(s))
+
+
+def test_logger_line_shows_float_from_relposned():
+    q = quality_text({"horizontal_accuracy": 0.07, "num_satellites": 12,
+                      "status": {"diff_soln": True}}, {"carr_soln": 1, "rel_pos_valid": True})
+    assert q.startswith("RTK FLOAT") and "no RTK flag" not in q
+    q = quality_text({"horizontal_accuracy": 0.012, "status": {}}, {"rel_pos_valid": True})
+    assert q.startswith("RTK none")
