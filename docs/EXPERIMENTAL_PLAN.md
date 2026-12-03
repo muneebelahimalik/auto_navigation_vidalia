@@ -149,41 +149,114 @@ drop a controller from a session.
 
 ## 6. Ground truth (independent of the robot)
 
-**Primary: tire-track offset at stations.**
-1. Before the visit: flag every bed of the 9 at **stations every 10 m**, from
-   5 m after the bed start to 5 m before the bed end (equal bed lengths → the
-   same station positions on every bed).
-2. Right after each run, at each station on its 3 beds:
-   `dL` = outer-left onion row → centre of left tire track;
-   `dR` = outer-right onion row → centre of right tire track.
-   **True offset = (dL − dR) / 2** (sign: + = robot right of bed centre).
-   Nominal when centred: dL = dR ≈ 0.54 m (wheels 0.96 m, outer rows 0.42 m
-   from centre).
-3. Per bed pass: RMSE, mean (bias), max |offset| over the stations.
+Everything the robot logs about its own offset is its **own estimate**: if the
+LiDAR fit is biased, the robot steers to the wrong place and still reports a
+small error.  Ground truth measures where the robot **physically drove**,
+with instruments that do not use the robot's sensors.  Two complementary
+layers:
 
-**Track overlap between sessions.** A bed set is driven once per session, so
-by session 3 its furrows hold three sets of tracks.  Pick one before the
-visit:
-- smooth the furrows (rake / drag) after each session's measurements; or
-- mark the path instead of the tracks: a downward chalk or marking-paint
-  nozzle at the robot centre, a different colour per controller; or
-- (best for a large field) use **fresh beds every session** — 27 beds per
-  visit; bed set then becomes fully nested.
+| Layer | Gives | Accuracy | Needs |
+|---|---|---|---|
+| **A. Tire-track tape** (primary) | Absolute offset from the bed centre at stations | ~1 cm | Tape, flags, 2 people, ~25 min per run |
+| **B. RTK track** (secondary, if verified) | Continuous path: weave between stations, U-turns, landing offset, true distance and speed | ~2 cm (only when FIXED **and** verified) | Working RTK on the Amiga, `gnss_logger.py` running |
 
-**Measurement error.** On the first visit, two people measure the same 20
-stations independently; report the repeatability (expected ≤ 1 cm).
+A alone is enough for the paper.  B adds the continuous shape; A anchors B.
 
-**Optional:** verified RTK track (only after a static test: rover still for
-10 min, scatter < 2 cm; plus a taped baseline), mainly for U-turns and
-re-entry.  The 2026-11-06 logs had no RTK fix and are not usable.
+### 6.1 Layer A — tire-track tape measurement
 
-**Linking stations to the robot's log.** Bed lengths are equal, so station
-position along the bed = `row_dist / final row_dist × bed length` from
-`telemetry.jsonl` (until measured wheel speed works, odometry is commanded
-speed, so normalise per bed).  This gives the robot's self-estimate at each
-station for Q6.
+**Before the visit (once per bed set):**
+1. Mark the **bed start** of each bed with a stake on the shoulder (not in
+   the furrow).  Tape the bed length once (beds in a field are equal).
+2. Put a numbered flag on the bed shoulder every **10 m** from 5 m after the
+   start to 5 m before the end (the robot is turning or entering in the
+   first/last metres).  Same station positions on every bed.
+3. Measure on the robot: **wheel track** (centre-to-centre of the left and
+   right tire treads; nominal 1.918 m) and **tire tread width**, and the
+   distance from the LiDAR to the robot's centre (for 6.3).  Write them on the
+   run sheet once.
 
----
+**Reference line = bed centre.** At each station the bed centre is the
+midpoint between the two **outer onion rows** (nominally ±0.42 m).  For
+direct-seeded beds with tiny plants use the seed lines (or the two bed
+shoulders, consistently for the whole visit).
+
+**After each run, at every station of its 3 beds:**
+- `dL` = outer-LEFT onion row → **centre** of the left tire track,
+- `dR` = outer-RIGHT onion row → **centre** of the right tire track,
+  where left/right are as seen **looking in the robot's direction of travel on
+  that bed** (write the pass direction on the sheet).
+- Measure perpendicular to the bed (lay the tape square to the row).  If the
+  track centre is hard to see, measure to the **inside edge** of the tread
+  and add half the tread width — but do the same everywhere.
+
+**Compute (the analysis does this):**
+- **True offset = (dL − dR) / 2**  (+ = robot RIGHT of the bed centre).
+- **Check = dL + dR ≈ wheel track − outer-row spacing** (≈ 1.918 − 0.838 =
+  1.08 m).  A station off by more than ~3 cm is a measuring error or a
+  skewed/smeared track — re-measure or mark it.
+- Per bed pass: true RMSE, mean (= bias), SD, max |offset|.
+
+Using both tires cancels most of the error in judging the bed centre and the
+track centre, and the check catches mistakes immediately in the field.
+
+**Repeatability:** on the first visit two people measure the same 20
+stations independently; report the difference (expected ≤ 1 cm).
+
+**Track overlap between sessions** (a bed set is driven once per session):
+rake/drag the furrows after each session's measurements, or mark the path
+with a different chalk/paint colour per controller, or use fresh beds every
+session (§4).
+
+### 6.2 Layer B — RTK GPS track
+
+RTK can't see tire marks, but it measures where the **antenna** was, so it
+gives the path between stations and through the U-turns.
+
+1. **Get a FIXED solution** — the 2026-11-06 logs never had one (differential
+   only, 0.4–1.4 m).  Check the receiver/caster status in the Emlid app (base
+   streaming, rover receiving corrections, solution **FIX**, correction age a
+   few seconds).  Do not start a second NTRIP client or open the GNSS serial
+   port alongside the existing GPS service; credentials stay in the Emlid /
+   Amiga configuration, never in logs or reports.
+2. **Verify it — FIXED alone is not proof.** (a) Static: robot parked
+   10 min, positions scatter < 2 cm. (b) Baseline: two stakes 10 m apart,
+   taped; park the antenna over each; GPS distance = tape ± 2 cm.
+3. **Antenna lever arm:** mount the antenna on the robot's **centreline**
+   (then heading does not affect the cross-track position); tape its
+   forward/side offset from the robot centre and write it down.
+4. **Log it on the side** (read-only, separate terminal, does not affect
+   driving): `python3 scripts/gnss_logger.py` before the run, Ctrl+C after.
+   Each line carries `mono`, the **same clock** as the robot's
+   `telemetry.jsonl`, so the GPS track joins the robot log exactly.
+5. **Use:** per bed, the RTK track's deviation from its best-fit straight line
+   = the **weave** (continuous, physical); the tape stations give the
+   **absolute offset** of that line from the bed centre.  RTK also gives each
+   U-turn's real path and landing offset, the true distance travelled and the
+   true speed.  Report RTK results only from runs whose fix passed step 2.
+
+### 6.3 Linking tape stations to the robot's own estimate (Q6)
+
+- **Robot frame vs bed frame.** The robot logs `lateral` with
+  + = bed centre to the RIGHT of the robot, i.e. the robot is LEFT of centre;
+  the tape offset is + = robot right.  Robot's estimate in tape convention =
+  −`lateral`.
+- **Where it is measured.** `lateral` refers to the LiDAR position, ahead of
+  the robot centre; the tire tracks record the robot body.  With heading
+  error θ the robot centre sits ≈ d·sin θ to the side of the LiDAR position
+  (d = LiDAR-to-centre distance from 6.1 step 3: ~4 cm at 2° for d ≈ 1.1 m),
+  so the analysis corrects it.
+- **Which scan belongs to which station.** Bed lengths are equal and known,
+  so station position along the bed comes from `row_dist` in the telemetry,
+  normalised per bed (odometry still integrates commanded speed, so its scale
+  can be off by a few %).  For exact sync, stand two **tall poles** (1–1.5 m)
+  beside the bed, outside the wheel paths, at two known stations: they appear
+  in the saved LiDAR scans and pin the along-bed position.  With RTK running,
+  GPS position gives it directly.
+- **Simplest robust comparison** (no station-level sync needed): per bed
+  pass, compare the **mean and RMSE of the tape offsets** with the mean and
+  RMSE of the robot's estimate over the same stretch (5 m from the start to
+  5 m from the end).  Station-by-station agreement (Bland–Altman) is the
+  stronger version when sync is available.
 
 ## 7. Responses
 
