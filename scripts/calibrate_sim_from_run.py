@@ -37,13 +37,19 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sim.evaluate import pursuit_act_fn                 # noqa: E402
-from sim.row_follow_env import EnvConfig, RowFollowEnv  # noqa: E402
+from navigation.rl_policy import MLPPolicy                    # noqa: E402
+from sim.evaluate import (field_pursuit_act_fn, field_rl_act_fn,  # noqa: E402
+                          pursuit_act_fn)
+from sim.row_follow_env import (EnvConfig, RowFollowEnv,     # noqa: E402
+                                onion_dec_config)
 
 KEYS = ["lat_std", "dlat_std", "lat_ac1", "lat_ac10", "lat_ac50",
         "hdg_std", "dhdg_std", "hdg_ac10", "w_abs"]
 WEIGHTS = dict(lat_std=2.0, dlat_std=2.0, lat_ac1=1.0, lat_ac10=1.0, lat_ac50=0.5,
                hdg_std=2.0, dhdg_std=1.0, hdg_ac10=1.0, w_abs=1.0)
+# --model-v2 also matches the slow closed-loop weave (lag 70 ≈ 10 s).
+KEYS_V2 = KEYS + ["lat_ac70"]
+WEIGHTS_V2 = dict(WEIGHTS, lat_ac50=1.0, lat_ac70=1.0)
 
 
 def _ac(x: np.ndarray, k: int) -> float:
@@ -59,7 +65,8 @@ def series_stats(lat, hdg, w) -> dict:
     return dict(lat_std=float(lat.std()), dlat_std=float(np.diff(lat).std()),
                 lat_ac1=_ac(lat, 1), lat_ac10=_ac(lat, 10), lat_ac50=_ac(lat, 50),
                 hdg_std=float(hdg.std()), dhdg_std=float(np.diff(hdg).std()),
-                hdg_ac10=_ac(hdg, 10), w_abs=float(np.abs(w).mean()))
+                hdg_ac10=_ac(hdg, 10), w_abs=float(np.abs(w).mean()),
+                lat_ac70=_ac(lat, 70))
 
 
 def _bed_segments(rows, skip: int = 100, all_beds: bool = True):
@@ -109,19 +116,22 @@ def field_stats(paths, skip: int = 100, all_beds: bool = True):
                           [math.radians(r["heading_deg"]) for r in b],
                           [r["ang_cmd"] for r in b]) for b in segs]
     n = np.array([len(b) for b in segs], dtype=float)
-    field = {k: float(np.sum([s[k] for s in stats] * n) / n.sum()) for k in KEYS}
+    field = {k: float(np.sum([s[k] for s in stats] * n) / n.sum()) for k in KEYS_V2}
     body = [r for b in segs for r in b]
     v = float(np.mean([r["lin_cmd"] for r in body]))
     dropout = float(np.mean([r["conf"] < 0.35 for r in body]))
     return field, v, dropout, len(body), len(segs)
 
 
-def sim_stats(cfg: EnvConfig, n_ep: int = 6, steps: int = 1200, seed: int = 0) -> dict:
+def sim_stats(cfg: EnvConfig, n_ep: int = 6, steps: int = 1200, seed: int = 0,
+              act=None) -> dict:
     cfg.max_steps = steps
     env = RowFollowEnv(cfg)
-    act = pursuit_act_fn()
+    act = act or pursuit_act_fn()
     L, H, W = [], [], []
     for ep in range(n_ep):
+        if hasattr(act, "reset"):
+            act.reset()
         obs = env.reset(seed=seed + ep)
         lat, hdg, w = [], [], []
         for _ in range(steps):
@@ -133,15 +143,25 @@ def sim_stats(cfg: EnvConfig, n_ep: int = 6, steps: int = 1200, seed: int = 0) -
         if len(lat) > 60:
             L.append(lat[50:]); H.append(hdg[50:]); W.append(w[50:])
     st = [series_stats(l, h, w) for l, h, w in zip(L, H, W)]
-    return {k: float(np.mean([s[k] for s in st])) for k in KEYS}
+    return {k: float(np.mean([s[k] for s in st])) for k in KEYS_V2}
 
 
-def loss(sim: dict, field: dict) -> float:
+def loss(sim: dict, field: dict, keys=KEYS, weights=WEIGHTS) -> float:
     tot = 0.0
-    for k in KEYS:
+    for k in keys:
         scale = max(abs(field[k]), 0.05 if "ac" in k else 1e-3)
-        tot += WEIGHTS[k] * ((sim[k] - field[k]) / scale) ** 2
+        tot += weights[k] * ((sim[k] - field[k]) / scale) ** 2
     return tot
+
+
+def make_cfg_v2(p: dict) -> EnvConfig:
+    """onion_dec plant held at the IMU-identified point (no randomisation),
+    perception noise + lever arm from ``p``."""
+    p = dict(p)
+    lever = p.pop("lever", 1.2)
+    return onion_dec_config(slip_std=0.0, yaw_tau_lo=3.0, yaw_tau_hi=3.0,
+                            lever_lo=lever, lever_hi=lever, init_e=0.05, init_theta=0.02,
+                            **p)
 
 
 def make_cfg(p: dict, v: float, dropout: float, obs_ema: float = 0.35) -> EnvConfig:
@@ -161,7 +181,15 @@ def main() -> None:
     ap.add_argument("--obs-ema", type=float, default=0.35,
                     help="detector EMA assumed in the sim (also searched with --fit-ema)")
     ap.add_argument("--fit-ema", action="store_true", help="also fit the detector EMA (0.15-0.6)")
+    ap.add_argument("--model-v2", action="store_true",
+                    help="fit the onion_dec profile: robot-response model v2 held at the "
+                         "IMU-identified point, controller = the field controller of the run")
+    ap.add_argument("--policy", default="",
+                    help="with --model-v2: the RL policy that drove the run (slew 0.12); "
+                         "omit for a pure-pursuit run")
     args = ap.parse_args()
+    if args.model_v2:
+        return main_v2(args)
 
     field, v, dropout, n, nseg = field_stats(args.telemetry, all_beds=not args.first_bed_only)
     print(f"field: {nseg} beds from {len(args.telemetry)} run(s), {n} steady FOLLOW scans, "
@@ -192,6 +220,41 @@ def main() -> None:
     print("\n          " + "  ".join(f"{k:>9s}" for k in KEYS))
     print("field     " + "  ".join(f"{field[k]:9.4f}" for k in KEYS))
     print("sim fit   " + "  ".join(f"{s[k]:9.4f}" for k in KEYS))
+
+
+def main_v2(args) -> None:
+    field, v, dropout, n, nseg = field_stats(args.telemetry, all_beds=not args.first_bed_only)
+    keys, wts = KEYS_V2, WEIGHTS_V2
+    print(f"field: {nseg} beds, {n} steady FOLLOW scans, speed {v:.3f} m/s")
+    print("  " + "  ".join(f"{k}={field[k]:.4f}" for k in keys))
+    pol = MLPPolicy.load(args.policy) if args.policy else None
+
+    def act():
+        return field_rl_act_fn(pol) if pol is not None else field_pursuit_act_fn()
+
+    rng = np.random.default_rng(args.seed)
+    space = dict(e_noise=(0.0, 0.12), theta_noise=(0.0, 0.03),
+                 e_bias_std=(0.0, 0.10), e_bias_rho=(0.80, 0.998),
+                 th_bias_std=(0.0, 0.06), th_bias_rho=(0.90, 0.998),
+                 obs_ema=(0.15, 0.6), lever=(0.8, 1.6))
+    best = None
+    for i in range(args.iters):
+        if best is None or i < args.iters // 2:
+            p = {k: float(rng.uniform(*b)) for k, b in space.items()}
+        else:
+            p = {k: float(np.clip(best[1][k] + rng.normal(0, 0.12 * (b[1] - b[0])), *b))
+                 for k, b in space.items()}
+        s = sim_stats(make_cfg_v2(p), seed=1000, act=act())
+        l = loss(s, field, keys, wts)
+        if best is None or l < best[0]:
+            best = (l, p, s)
+            print(f"  [{i:3d}] loss {l:7.3f}  " + " ".join(f"{k}={p[k]:.4f}" for k in p))
+    l, p, s = best
+    print("\nbest fit (sim.row_follow_env.ONION_DEC_FIT / ONION_DEC_EMA / lever):")
+    print("ONION_DEC_FIT = dict(" + ", ".join(f"{k}={p[k]:.4f}" for k in p) + ")")
+    print("\n          " + "  ".join(f"{k:>9s}" for k in keys))
+    print("field     " + "  ".join(f"{field[k]:9.4f}" for k in keys))
+    print("sim fit   " + "  ".join(f"{s[k]:9.4f}" for k in keys))
 
 
 if __name__ == "__main__":

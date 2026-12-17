@@ -48,13 +48,24 @@ from stable_baselines3 import PPO, SAC                              # noqa: E402
 from stable_baselines3.common.callbacks import BaseCallback         # noqa: E402
 from stable_baselines3.common.env_util import make_vec_env          # noqa: E402
 
-from navigation.rl_policy import MLPPolicy                          # noqa: E402
-from sim.evaluate import evaluate, policy_act_fn                    # noqa: E402
+from navigation.rl_policy import OBS_V2_DIM, MLPPolicy              # noqa: E402
+from sim.evaluate import evaluate, field_rl_act_fn, policy_act_fn   # noqa: E402
 from sim.gym_env import RowFollowGymEnv, make_config                # noqa: E402
 from sim.row_follow_env import RowFollowEnv                         # noqa: E402
 
 VALIDATION_SEEDS = list(range(10_000, 10_064))   # same as train_rl.py
 HIDDEN = (16, 16)
+OBS_VERSION = 1
+FIELD_SLEW = 0.0          # rad/s per step applied at validation (v2: the robot's 0.12)
+
+# Domain randomisation for onion_dec training (per episode, uniform): the
+# perception-noise fit ±~40 % around ONION_DEC_FIT; the robot response is
+# already randomised by the profile (gain 0.18-0.50, lag 1.5-4.5 s, lever
+# 1.1-1.8 m, step 0.148 ± 0.015 s).
+DR_ONION_DEC = dict(e_noise=(0.010, 0.030), e_bias_std=(0.025, 0.060),
+                    e_bias_rho=(0.80, 0.95), theta_noise=(0.002, 0.006),
+                    th_bias_std=(0.002, 0.007), obs_ema=(0.35, 0.65),
+                    grade_drift_std=(0.0, 0.008))
 
 
 def _linears(seq) -> list:
@@ -74,7 +85,8 @@ def export_actor(model) -> MLPPolicy:
     else:
         raise TypeError(type(model))
     layers = hidden + [out]
-    pol = MLPPolicy(obs_dim=RowFollowEnv.OBS_DIM, hidden=HIDDEN, out_act=out_act)
+    dim = OBS_V2_DIM if OBS_VERSION == 2 else RowFollowEnv.OBS_DIM
+    pol = MLPPolicy(obs_dim=dim, hidden=HIDDEN, out_act=out_act, obs_version=OBS_VERSION)
     if len(layers) != len(pol._W):
         raise ValueError("actor architecture does not match MLPPolicy")
     for k, lin in enumerate(layers):
@@ -83,9 +95,23 @@ def export_actor(model) -> MLPPolicy:
     return pol
 
 
+ROBUST_VAL = []          # extra validation configs (--robust-val): the score is the mean
+
+
 def validate(pol: MLPPolicy, cfg) -> dict:
-    agg = evaluate(policy_act_fn(pol), VALIDATION_SEEDS, cfg)
+    # v2 policies are validated through the robot's own RLController
+    # (feature builder, pursuit fallback, slew) — deployment-exact.
+    fn = field_rl_act_fn(pol, slew=FIELD_SLEW) if OBS_VERSION == 2 else policy_act_fn(pol)
+    agg = evaluate(fn, VALIDATION_SEEDS, cfg)
+    if ROBUST_VAL:
+        # Robust model selection: mean return over the identified robot AND
+        # both ends of its response range (one lucky checkpoint on one model
+        # was the failure mode of round 2).  Reported metrics: identified case.
+        rets = [agg["return"][0]] + [
+            evaluate(fn, VALIDATION_SEEDS, c)["return"][0] for c in ROBUST_VAL]
+        agg["return"] = (float(np.mean(rets)), 0.0)
     return {"return": agg["return"][0], "xtrack_cm": agg["xtrack_rmse_m"][0] * 100,
+            "steady_cm": agg["xtrack_steady_m"][0] * 100,
             "heading_deg": agg["heading_rmse_deg"][0], "jerk": agg["control_jerk"][0],
             "effort": agg["control_effort"][0], "success": agg["success_rate"]}
 
@@ -110,7 +136,8 @@ class ValidateAndKeepBest(BaseCallback):
             pol.save(str(self.out))
             star = "  *best"
         print(f"  {m['timesteps']:>9d} steps {m['wall_s']:7.0f}s | val return {m['return']:+7.2f}"
-              f" | xtrack {m['xtrack_cm']:5.1f} cm | heading {m['heading_deg']:4.1f}°"
+              f" | xtrack {m['xtrack_cm']:5.1f} cm (steady {m.get('steady_cm', float('nan')):4.1f})"
+              f" | heading {m['heading_deg']:4.1f}°"
               f" | jerk {m['jerk']:.3f} | success {m['success']*100:5.1f}%{star}")
         with open(self.curve, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(self.rows[0].keys()))
@@ -160,7 +187,23 @@ def build(algo: str, env, seed: int, explore: str = "gsde"):
 def main() -> None:
     ap = argparse.ArgumentParser(description="Train steering with Stable-Baselines3 PPO/SAC")
     ap.add_argument("--algo", choices=["ppo", "sac"], required=True)
-    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov"], default="soybean")
+    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov", "onion_dec"],
+                    default="soybean")
+    ap.add_argument("--obs-version", type=int, choices=[1, 2], default=1,
+                    help="2 = memory features (rl_policy.FeatureBuilderV2)")
+    ap.add_argument("--hidden", default="16,16", help="actor hidden sizes")
+    ap.add_argument("--slew", type=float, default=0.0,
+                    help="robot slew limit (rad/s per step, --rl-slew) applied in training "
+                         "and validation (v2 only)")
+    ap.add_argument("--dr", action="store_true",
+                    help="domain-randomise the perception noise (onion_dec)")
+    ap.add_argument("--wide-plant", type=float, default=0.0,
+                    help="share of episodes with a wide robot-response range (onion_dec)")
+    ap.add_argument("--robust-val", action="store_true",
+                    help="select checkpoints on the mean validation return over the identified, "
+                         "sluggish and responsive robot (onion_dec)")
+    ap.add_argument("--lr-decay", action="store_true",
+                    help="linear learning-rate decay to 10 %% (PPO) for a steadier final policy")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--timesteps", type=int, default=1_000_000)
     ap.add_argument("--n-envs", type=int, default=8, help="parallel envs (PPO only)")
@@ -176,17 +219,34 @@ def main() -> None:
     args = ap.parse_args()
 
     torch.set_num_threads(1)
+    global HIDDEN, OBS_VERSION, FIELD_SLEW
+    HIDDEN = tuple(int(h) for h in args.hidden.split(","))
+    OBS_VERSION = args.obs_version
+    FIELD_SLEW = args.slew
     weights = dict(c_e=args.c_e, c_theta=args.c_theta, c_u=args.c_u, c_du=args.c_du)
     cfg = make_config(args.profile, **weights)
+    if args.robust_val:
+        ROBUST_VAL[:] = [
+            make_config(args.profile, slip_mean=0.20, slip_std=0.0, yaw_tau_lo=4.5,
+                        yaw_tau_hi=4.5, **weights),
+            make_config(args.profile, slip_mean=0.55, slip_std=0.0, slip_max=0.85,
+                        yaw_tau_lo=0.8, yaw_tau_hi=0.8, **weights)]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     curve = Path(args.curve_csv) if args.curve_csv else out.with_name(out.stem + "_curve.csv")
     curve.parent.mkdir(parents=True, exist_ok=True)
 
     n_envs = args.n_envs if args.algo == "ppo" else 1
-    env = make_vec_env(RowFollowGymEnv, n_envs=n_envs, seed=args.seed,
-                       env_kwargs=dict(profile=args.profile, **weights))
+    env_kw = dict(profile=args.profile, **weights)
+    if args.obs_version == 2:
+        env_kw.update(obs_version=2, slew=args.slew / 0.40,
+                      randomize=DR_ONION_DEC if args.dr else None,
+                      wide_plant_p=args.wide_plant)
+    env = make_vec_env(RowFollowGymEnv, n_envs=n_envs, seed=args.seed, env_kwargs=env_kw)
     model = build(args.algo, env, args.seed, args.explore)
+    if args.lr_decay and args.algo == "ppo":
+        model.learning_rate = lambda progress: 3e-4 * max(0.1, progress)
+        model._setup_lr_schedule()
     print(f"[{args.algo.upper()} | profile {args.profile} | seed {args.seed} | "
           f"{args.timesteps} steps | reward {weights} | explore {args.explore}]")
     cb = ValidateAndKeepBest(cfg, args.eval_every, out, curve)

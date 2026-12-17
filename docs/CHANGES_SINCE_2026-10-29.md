@@ -211,6 +211,37 @@ dry November turns ~45 %).  The arc cap (`--headland-arc-cap 4.5` = 12.9 m of
 commanded arc) was spent before 178°.  Wet-headland option:
 `--headland-arc-cap 7` (20 m) — the turn keeps trying instead of stopping.
 
+## RL v2 for the onion field (2026-12-17) — new default `--controller rl` policy
+
+Full account: `docs/RL_V2.md`.
+
+**Diagnosis.** The December RL runs weaved with a period of about 20 s
+(lateral autocorrelation −0.56 at lag 70). The IMU heading logged since
+2026-12-03 showed why: the Amiga turns at only about 0.30× the commanded
+rate, through a ~3 s lag. The training simulator had assumed 0.75×, instant
+(R² 0.94 vs −4.6). The control step is about 0.15 s, not 0.1 s, and the
+lateral offset is measured about 1.3 m ahead of the turning centre.
+
+**New simulator profile `onion_dec`.** Identified robot response plus
+perception noise refit with the deployed RL in the loop. It reproduces the
+field RL weave and pure pursuit's November statistics.
+
+**New policy `policies/onion_v2.npz`.**
+- Memory features: 10 inputs, 1 441 parameters.
+- Trained with the robot's slew limit in the loop and on a randomised robot
+  response.
+- Simulation, 500 fresh episodes: true cross-track 7.22 cm vs pursuit 8.50,
+  MPC 8.87 and `ppo_onion_s1` 8.24. Better than pursuit in 91 % of paired
+  episodes. Jerk 1.8× pursuit, 0.47× MPC.
+- It loses only on the old "instant" robot model.
+
+| Change | Affects driving? | Field status | Switch off |
+|---|---|---|---|
+| `--preset onion --controller rl` default policy `follow_onion.npz` → `onion_v2.npz` (`RLController` v2 path: feature builder, applied-action memory) | Yes, RL steering only | **Not yet driven** | `--policy policies/trainers/ppo_onion_s1.npz` (the 12-03 policy) |
+| `scripts/make_run_schedule.py` RL command uses `onion_v2.npz` | Schedule only | — | edit the command |
+| Simulator `model_v2` fields, `onion_dec` profile, single-draw estimate | No (offline) | — | — |
+| `sim/evaluate.py` adds `est_rmse_m`, `xtrack_steady_m`, deployment-exact `field_*_act_fn` | No (offline) | — | — |
+
 ## Next field visit — what to run, in order
 
 1. `bash scripts/field_speed_test.sh` (robot parked on a bed, ~5 min, does

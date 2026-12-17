@@ -78,7 +78,7 @@ def main() -> None:
     ap.add_argument("--init", default="", metavar="NPZ",
                     help="start from an existing policy (fine-tune, e.g. the soybean "
                          "policies/follow_field.npz on the onion profile) instead of random")
-    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov"], default="soybean",
+    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov", "onion_dec"], default="soybean",
                     help="disturbance model: 'soybean' (default sim: cross-slope drift, "
                          "white noise, dropouts) or 'onion' (system-identified from the "
                          "2026-10-15 Vidalia bed-relief run: estimate noise + slow target "

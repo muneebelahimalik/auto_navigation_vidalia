@@ -115,6 +115,11 @@ cd ~/auto_navigation_vidalia
 
 > **Abstract / paper brief (onion work, every result labelled field / sim /
 > replay):** `docs/ONION_PAPER_BRIEF.md`.
+> **Onion RL v2 (default `--preset onion --controller rl` policy since
+> 2026-12-17):** `docs/RL_V2.md` — robot response identified from the field IMU
+> (`scripts/identify_robot_response.py`: yaw 0.30× command, 3 s lag), sim
+> profile `onion_dec`, memory-feature policy `policies/onion_v2.npz`, scored with
+> `scripts/select_field_policy.py`.
 > **Paper methods (simulators, RL, MPC, evaluation protocol, regenerated
 > results):** `docs/SIMULATION_METHODS.md`; raw outputs in
 > `results/eval_*_20261110.*`.  **Standard-library training study** (§5.5 /
@@ -700,7 +705,8 @@ estimates; raising its effort/jerk costs made it WORSE (12–19×: the soft-argm
 flattens toward averaging the sampling noise).  The calm setting is sampling
 noise 0.20, temperature 0.3, observer gain 0.05 (flat field — a fast slope
 observer only chases noise): **3.5×**, same tracking.  `--preset onion` applies
-both: `--controller rl` → `follow_onion.npz` + `--rl-slew 0.12`;
+both: `--controller rl` → `follow_onion.npz` + `--rl-slew 0.12` (superseded
+2026-12-17: the default is now `onion_v2.npz`, see `docs/RL_V2.md`);
 `--controller mpc` → `--mpc-noise 0.20 --mpc-temp 0.3 --mpc-drift-gain 0.05`.
 Regression-locked in `tests/test_onion_rl.py`.
 

@@ -451,6 +451,13 @@ python3 scripts/calibrate_sim_from_run.py runs/<run>/telemetry.jsonl
 python3 scripts/replay_controllers.py runs/<run>/telemetry.jsonl --mpc-onion --policy policies/follow_onion.npz
 ```
 
+## 9.6 Field-identified robot response and RL v2 (2026-12-17)
+
+The steering simulator above assumes an instant yaw response at 0.75× the
+command.  The field IMU shows 0.30× through a ~3 s lag (§3.1 does not hold on
+the Amiga).  The identified profile `onion_dec`, the memory-feature policy
+`onion_v2` and all their results are in `docs/RL_V2.md`.
+
 ## 10. Limitations to state in the paper
 
 - **Steering simulator:** first-order kinematics only. There is no tire, terrain-contact or actuator-lag model; slip is a constant per-episode scale. All RL and MPC numbers are simulation results until confirmed in the field.

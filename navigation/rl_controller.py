@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from navigation.row_controller import PurePursuitController
 from navigation.row_perception import RowEstimate
-from navigation.rl_policy import MLPPolicy, update_eint
+from navigation.rl_policy import FeatureBuilderV2, MLPPolicy, update_eint
 
 
 class RLController:
@@ -71,6 +71,11 @@ class RLController:
         self._eint = 0.0
         # Whether the loaded policy takes the 5th (drift-integrator) input.
         self._use_eint = policy is not None and getattr(policy, "obs_dim", 4) >= 5
+        # v2 policies (memory features, rl_policy.FeatureBuilderV2) see the
+        # action APPLIED at the previous step (after clamp / slew / fallback),
+        # exactly as in their training simulator.
+        self._v2 = policy is not None and getattr(policy, "obs_version", 1) == 2
+        self._feat = FeatureBuilderV2() if self._v2 else None
 
     # ------------------------------------------------------------------
     def reset(self) -> None:
@@ -78,6 +83,8 @@ class RLController:
         self._prev_a = 0.0
         self._prev_w = 0.0
         self._eint = 0.0
+        if self._feat is not None:
+            self._feat.reset()
         self.pursuit.reset()          # clear the baseline's integral too
 
     # ------------------------------------------------------------------
@@ -91,6 +98,8 @@ class RLController:
 
     # ------------------------------------------------------------------
     def compute(self, est: RowEstimate) -> tuple[float, float]:
+        if self._v2:
+            return self._compute_v2(est)
         v, w_pp = self.pursuit.compute(est)
         # Keep the drift integrator warm every call (same as the sim, which
         # integrates every step) so it is correct the moment the policy re-engages
@@ -113,5 +122,21 @@ class RLController:
         else:
             a = delta                                  # policy replaces the steering
         self._prev_a = a
+        w = max(-self.max_angular, min(self.max_angular, a * self.max_angular))
+        return v, self._slew(w)
+
+    # ------------------------------------------------------------------
+    def _compute_v2(self, est: RowEstimate) -> tuple[float, float]:
+        v, w_pp = self.pursuit.compute(est)
+        prev = (self._prev_w / self.max_angular) if self.max_angular else 0.0
+        feats = self._feat.update(est.lateral_offset, est.heading_error,
+                                  est.confidence, prev)        # kept warm every call
+        self.last_features = feats
+        if est.confidence < self.min_confidence or not est.valid:
+            return v, self._slew(w_pp)
+        a = max(-1.0, min(1.0, self.policy.act(feats)))
+        if self.residual:
+            a_pp = w_pp / self.max_angular if self.max_angular else 0.0
+            a = max(-1.0, min(1.0, a_pp + self.residual_scale * a))
         w = max(-self.max_angular, min(self.max_angular, a * self.max_angular))
         return v, self._slew(w)

@@ -473,7 +473,9 @@ async def _run(args: argparse.Namespace, nav_ref: list) -> None:
         # scripts/replay_scans.py on real field estimates.
         # Onion beds: the policy trained on the onion-field sim profile
         # (system-identified from the 2026-10-15 run); soybean: follow_field.
-        policy_path = args.policy or ("policies/follow_onion.npz" if args.preset == "onion"
+        # Onion default since 2026-12-17: the v2 memory-feature policy trained on
+        # the robot response identified from the field IMU (docs/RL_V2.md).
+        policy_path = args.policy or ("policies/onion_v2.npz" if args.preset == "onion"
                                       else "policies/follow_field.npz")
         pol = None
         if policy_path and Path(policy_path).exists():
@@ -1213,7 +1215,7 @@ def main() -> None:
     parser.add_argument("--policy", default="", metavar="PATH",
                         help="Trained steering policy .npz for --controller rl "
                              "(default: policies/follow_field.npz; with --preset onion "
-                             "policies/follow_onion.npz; missing → pure-pursuit fallback).")
+                             "policies/onion_v2.npz; missing → pure-pursuit fallback).")
     parser.add_argument("--rl-residual", action="store_true",
                         help="RESIDUAL RL (with --controller rl): the policy adds a bounded "
                              "delta ON TOP of the geometric+integral pure-pursuit baseline "
@@ -1306,8 +1308,8 @@ def main() -> None:
         # Controllers tuned on the onion-field sim profile + real-estimate replay
         # (scripts/calibrate_sim_from_run.py, scripts/replay_controllers.py):
         # MPC — calmer sampling + slow observer (6.6x → 3.5x pursuit's steering
-        # effort on the real estimates, same tracking); RL — follow_onion.npz
-        # (default policy below) with a slew bound.
+        # effort on the real estimates, same tracking); RL — onion_v2.npz
+        # (default policy below, trained with this slew bound in the loop).
         if args.mpc_noise is None:
             args.mpc_noise = 0.20
         if args.mpc_temp is None:

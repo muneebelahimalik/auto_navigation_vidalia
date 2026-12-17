@@ -54,6 +54,59 @@ def encode_obs(lateral: float, heading: float, conf: float, prev_action: float,
     return full
 
 
+# ----------------------------------------------------------------------------
+# Observation v2 — "memory features" (policies trained on the onion_dec sim).
+#
+# On the real Amiga a small steering command turns the body at ~0.3× the
+# commanded rate through a ~3 s lag, so what the robot WILL do in the next
+# seconds depends on the commands of the last seconds, not on the last command
+# only.  A memoryless [lateral, heading, conf, prev_action, drift] policy cannot
+# see that and over-steers into a slow (~20 s) weave (field 2026-12-03).  The
+# v2 features give it that memory cheaply: slow and fast low-passes of the
+# APPLIED action (≈ the yaw rate still "in the pipe"), a smoothed lateral, and
+# the measured heading / lateral rates.  The SAME builder runs in the simulator
+# (sim/gym_env.py) and on the robot (navigation/rl_controller.py), so training
+# == deployment; it is updated once per control step with the estimate and the
+# action actually applied at the previous step (after clamp / slew / fallback).
+OBS_V2_DIM = 10
+#                       e    θ    conf prev eint a_lp1 a_lp2 e_lp  θ_rate e_rate
+_OBS2_SCALE = np.array([2.0, 5.0, 1.0, 1.0, 2.0, 1.0,  1.0,  2.0,  40.0,  20.0])
+
+
+class FeatureBuilderV2:
+    A1 = 0.10      # applied-action low-pass (≈1.5 s at 0.15 s/step)
+    A2 = 0.04      # slow applied-action low-pass (≈3.7 s)
+    ALP = 0.10     # lateral low-pass
+    ARATE = 0.30   # heading / lateral rate smoothing
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.eint = 0.0
+        self.a_lp1 = 0.0
+        self.a_lp2 = 0.0
+        self.e_lp = None
+        self.th_prev = None
+        self.e_prev = None
+        self.th_rate = 0.0
+        self.e_rate = 0.0
+
+    def update(self, lateral: float, heading: float, conf: float,
+               prev_applied: float) -> np.ndarray:
+        e, th, a = float(lateral), float(heading), float(prev_applied)
+        self.eint = update_eint(self.eint, e)
+        self.a_lp1 += self.A1 * (a - self.a_lp1)
+        self.a_lp2 += self.A2 * (a - self.a_lp2)
+        self.e_lp = e if self.e_lp is None else self.e_lp + self.ALP * (e - self.e_lp)
+        if self.th_prev is not None:
+            self.th_rate += self.ARATE * ((th - self.th_prev) - self.th_rate)
+            self.e_rate += self.ARATE * ((e - self.e_prev) - self.e_rate)
+        self.th_prev, self.e_prev = th, e
+        return np.array([e, th, float(conf), a, self.eint, self.a_lp1, self.a_lp2,
+                         self.e_lp, self.th_rate, self.e_rate], dtype=np.float64)
+
+
 class MLPPolicy:
     """``out_act``: how the last layer is bounded to [-1, 1] — ``"tanh"``
     (the ES-trained policies, and Stable-Baselines3 SAC's squashed mean) or
@@ -63,10 +116,13 @@ class MLPPolicy:
     OUT_ACTS = ("tanh", "clip")
 
     def __init__(self, obs_dim: int = 4, hidden=(16, 16), seed: int = 0,
-                 out_act: str = "tanh") -> None:
+                 out_act: str = "tanh", obs_version: int = 1) -> None:
         if out_act not in self.OUT_ACTS:
             raise ValueError(f"out_act must be one of {self.OUT_ACTS}")
+        if obs_version == 2 and obs_dim != OBS_V2_DIM:
+            raise ValueError(f"obs_version 2 needs obs_dim {OBS_V2_DIM}")
         self.out_act = out_act
+        self.obs_version = int(obs_version)
         self.obs_dim = obs_dim
         self.hidden = tuple(hidden)
         self.sizes = (obs_dim, *self.hidden, 1)
@@ -86,7 +142,7 @@ class MLPPolicy:
         width so a 4-input (pre-integrator) policy and a 5-input policy both
         encode correctly from the same helper."""
         ro = np.asarray(raw_obs, dtype=np.float64).reshape(-1)[:self.obs_dim]
-        x = ro * _OBS_SCALE[:self.obs_dim]
+        x = ro * (_OBS2_SCALE if self.obs_version == 2 else _OBS_SCALE[:self.obs_dim])
         for W, b in zip(self._W[:-1], self._b[:-1]):
             x = np.tanh(x @ W + b)
         x = x @ self._W[-1] + self._b[-1]
@@ -116,13 +172,15 @@ class MLPPolicy:
     # ------------------------------------------------------------------
     def save(self, path: str) -> None:
         np.savez(path, sizes=np.array(self.sizes), params=self.get_params(),
-                 out_act=np.array(self.out_act))
+                 out_act=np.array(self.out_act), obs_version=np.array(self.obs_version))
 
     @classmethod
     def load(cls, path: str) -> "MLPPolicy":
         data = np.load(path)
         sizes = [int(s) for s in data["sizes"]]
         out_act = str(data["out_act"]) if "out_act" in data.files else "tanh"
-        pol = cls(obs_dim=sizes[0], hidden=tuple(sizes[1:-1]), out_act=out_act)
+        ver = int(data["obs_version"]) if "obs_version" in data.files else 1
+        pol = cls(obs_dim=sizes[0], hidden=tuple(sizes[1:-1]), out_act=out_act,
+                  obs_version=ver)
         pol.set_params(data["params"])
         return pol

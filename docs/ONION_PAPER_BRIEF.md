@@ -300,6 +300,47 @@ Pursuit's replay reproduces its own logged commands (sanity check). Learned
 policies react to estimate noise that pursuit's 2 m look-ahead filters. The
 chosen PPO policy keeps jerk and peak steering at or below pursuit's.
 
+### 7d. Field-identified robot response and RL v2 (SIM + REPLAY; not yet driven) — `docs/RL_V2.md`
+
+**FIELD identification.** The IMU logged on 2026-12-03 shows the Amiga
+turning at **0.30× the commanded rate through a ~3 s first-order lag** during
+row following (R² 0.94 on 820 s of yaw). The original training simulator
+assumed 0.75×, instant, and scores R² −4.6 against the same data. Also:
+- the control step is 0.15 s, not 0.1 s;
+- the lateral offset is measured about 1.3 m ahead of the turning centre;
+- the perception heading matches the IMU yaw (1.04×, corr 0.88).
+
+This explains the field RL's slow ~20 s weave.
+
+**Refitted simulator `onion_dec`.** It reproduces the field RL statistics,
+including the weave, and predicts pure pursuit's November field statistics
+without pursuit being used in the fit.
+
+**RL v2 (`onion_v2`).**
+- Network: 1 441 parameters.
+- Inputs: memory features, including low-passes of the applied steering, so
+  the policy can account for the lag.
+- Trained with the robot's slew limit in the loop and on a randomised robot
+  response.
+- Results on 500 fresh simulated episodes, deployment-exact controllers:
+
+| Controller | True cross-track (cm) | Steady state (cm) | Jerk |
+|---|---|---|---|
+| Pure pursuit | 8.50 | 5.78 | 0.0043 |
+| MPC | 8.87 | 6.68 | 0.0167 |
+| Previous field RL (`ppo_onion_s1`) | 8.24 | 5.59 | 0.0047 |
+| **RL v2 (`onion_v2`)** | **7.22** | **4.81** | 0.0078 |
+
+- Paired against pure pursuit: −1.28 cm (95 % CI −1.38 to −1.18), better in
+  91 % of episodes.
+- Also best for a sluggish robot, a responsive robot and a hard post-turn
+  entry.
+- It loses only on the old "instant-turning" model, which the IMU rules out.
+- REPLAY of the real December estimates: steering effort 1.56× pursuit, jerk
+  2.2× pursuit (MPC 6.2×).
+
+**Field confirmation is pending.**
+
 ---
 
 ## 8. Results — FIELD (Vidalia onion beds, autumn 2026)
@@ -402,12 +443,18 @@ the bed centre), not ground truth.
    field-calibrated simulator, open-loop replay of real perception, and field
    runs. Tracking differs by only 1–2 cm; smoothness differs a lot (MPC ≈ 4.5–4.8×
    pursuit's jerk, RL ≤ pursuit's on real inputs).
-4. Lessons for learned control on real robots:
+4. **System identification of the robot's steering response from the IMU
+   logged during row following** (0.30× the command, ~3 s lag). It exposes
+   the sim-to-real gap that made the learned controller weave. Retraining on
+   the identified robot, with memory features, gives a learned controller
+   that beats pure pursuit and MPC in simulation (−15 % true cross-track
+   error); field confirmation is pending.
+5. Lessons for learned control on real robots:
    - system-identifying the simulator from field telemetry;
    - selecting policies on real-estimate replay, not simulation return alone;
    - a PPO exploration failure under a jerk-penalising reward, and its gSDE fix;
    - deploying a 385-parameter policy in NumPy with a pure-pursuit fallback.
-5. A replicated, randomised field protocol (Graeco-Latin square, bed pass as
+6. A replicated, randomised field protocol (Graeco-Latin square, bed pass as
    unit, tape ground truth) for comparing row-following controllers.
 
 ## 12. Limitations to acknowledge

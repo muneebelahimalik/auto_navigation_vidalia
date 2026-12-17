@@ -1,0 +1,23 @@
+field: 2 beds, 11072 steady FOLLOW scans, speed 0.192 m/s
+  lat_std=0.0733  dlat_std=0.0162  lat_ac1=0.9737  lat_ac10=0.7043  lat_ac50=-0.3396  hdg_std=0.0330  dhdg_std=0.0033  hdg_ac10=0.8783  w_abs=0.0273  lat_ac70=-0.4563
+  [  0] loss  22.936  e_noise=0.0614 theta_noise=0.0285 e_bias_std=0.0144 e_bias_rho=0.9878 th_bias_std=0.0187 th_bias_rho=0.9415 obs_ema=0.5225 lever=1.1274
+  [  1] loss   2.682  e_noise=0.0660 theta_noise=0.0008 e_bias_std=0.0754 e_bias_rho=0.9066 th_bias_std=0.0198 th_bias_rho=0.9773 obs_ema=0.2864 lever=1.1628
+  [ 11] loss   2.062  e_noise=0.0450 theta_noise=0.0095 e_bias_std=0.0691 e_bias_rho=0.8354 th_bias_std=0.0238 th_bias_rho=0.9006 obs_ema=0.2681 lever=1.1370
+  [ 28] loss   1.645  e_noise=0.0173 theta_noise=0.0215 e_bias_std=0.0276 e_bias_rho=0.8266 th_bias_std=0.0028 th_bias_rho=0.9171 obs_ema=0.2363 lever=1.2296
+  [ 43] loss   0.940  e_noise=0.0593 theta_noise=0.0157 e_bias_std=0.0479 e_bias_rho=0.9071 th_bias_std=0.0128 th_bias_rho=0.9763 obs_ema=0.2750 lever=1.5301
+  [105] loss   0.369  e_noise=0.0050 theta_noise=0.0032 e_bias_std=0.0519 e_bias_rho=0.8500 th_bias_std=0.0171 th_bias_rho=0.9727 obs_ema=0.5346 lever=1.4896
+  [353] loss   0.290  e_noise=0.0080 theta_noise=0.0049 e_bias_std=0.0586 e_bias_rho=0.8396 th_bias_std=0.0032 th_bias_rho=0.9897 obs_ema=0.5079 lever=1.6000
+  [354] loss   0.202  e_noise=0.0000 theta_noise=0.0062 e_bias_std=0.0526 e_bias_rho=0.8140 th_bias_std=0.0101 th_bias_rho=0.9980 obs_ema=0.4765 lever=1.6000
+  [389] loss   0.202  e_noise=0.0000 theta_noise=0.0036 e_bias_std=0.0478 e_bias_rho=0.8192 th_bias_std=0.0137 th_bias_rho=0.9806 obs_ema=0.5002 lever=1.6000
+  [454] loss   0.200  e_noise=0.0000 theta_noise=0.0042 e_bias_std=0.0497 e_bias_rho=0.8283 th_bias_std=0.0117 th_bias_rho=0.9705 obs_ema=0.4883 lever=1.5680
+  [461] loss   0.128  e_noise=0.0162 theta_noise=0.0036 e_bias_std=0.0407 e_bias_rho=0.8270 th_bias_std=0.0000 th_bias_rho=0.9612 obs_ema=0.4974 lever=1.6000
+  [486] loss   0.120  e_noise=0.0126 theta_noise=0.0027 e_bias_std=0.0395 e_bias_rho=0.8851 th_bias_std=0.0000 th_bias_rho=0.9615 obs_ema=0.5714 lever=1.6000
+  [597] loss   0.115  e_noise=0.0131 theta_noise=0.0025 e_bias_std=0.0418 e_bias_rho=0.8772 th_bias_std=0.0046 th_bias_rho=0.9455 obs_ema=0.5499 lever=1.6000
+  [609] loss   0.100  e_noise=0.0183 theta_noise=0.0037 e_bias_std=0.0429 e_bias_rho=0.8673 th_bias_std=0.0041 th_bias_rho=0.9339 obs_ema=0.5014 lever=1.6000
+
+best fit (sim.row_follow_env.ONION_DEC_FIT / ONION_DEC_EMA / lever):
+ONION_DEC_FIT = dict(e_noise=0.0183, theta_noise=0.0037, e_bias_std=0.0429, e_bias_rho=0.8673, th_bias_std=0.0041, th_bias_rho=0.9339, obs_ema=0.5014, lever=1.6000)
+
+            lat_std   dlat_std    lat_ac1   lat_ac10   lat_ac50    hdg_std   dhdg_std   hdg_ac10      w_abs   lat_ac70
+field        0.0733     0.0162     0.9737     0.7043    -0.3396     0.0330     0.0033     0.8783     0.0273    -0.4563
+sim fit      0.0694     0.0164     0.9714     0.6577    -0.2589     0.0319     0.0031     0.8823     0.0308    -0.4996

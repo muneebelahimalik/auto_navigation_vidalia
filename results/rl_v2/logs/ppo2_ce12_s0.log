@@ -1,0 +1,36 @@
+[PPO | profile onion_dec | seed 0 | 3000000 steps | reward {'c_e': 12.0, 'c_theta': 0.5, 'c_u': 0.8, 'c_du': 8.0} | explore gsde]
+          0 steps       1s | val return -142.33 | xtrack  29.9 cm (steady 34.8) | heading  4.5° | jerk 0.000 | success  34.4%  *best
+     100000 steps      21s | val return -221.40 | xtrack  31.6 cm (steady 37.0) | heading 11.0° | jerk 0.194 | success   9.4%
+     200000 steps      42s | val return  +11.05 | xtrack  15.0 cm (steady 15.0) | heading  3.2° | jerk 0.077 | success  92.2%  *best
+     300000 steps      63s | val return  +41.59 | xtrack  14.5 cm (steady 14.9) | heading  2.9° | jerk 0.069 | success  89.1%  *best
+     400000 steps      86s | val return  +65.00 | xtrack  14.0 cm (steady 14.2) | heading  2.5° | jerk 0.058 | success  87.5%  *best
+     500000 steps     107s | val return +112.54 | xtrack  10.0 cm (steady  8.9) | heading  2.6° | jerk 0.044 | success  96.9%  *best
+     600000 steps     128s | val return +131.00 | xtrack  10.9 cm (steady 10.2) | heading  2.3° | jerk 0.032 | success  95.3%  *best
+     700000 steps     150s | val return +116.18 | xtrack  11.0 cm (steady 10.4) | heading  2.4° | jerk 0.037 | success  95.3%
+     800000 steps     172s | val return +141.39 | xtrack   9.0 cm (steady  7.4) | heading  2.5° | jerk 0.029 | success  98.4%  *best
+     900000 steps     191s | val return  +35.84 | xtrack  14.4 cm (steady 14.9) | heading  2.6° | jerk 0.054 | success  89.1%
+    1000000 steps     212s | val return +140.31 | xtrack   9.7 cm (steady  8.6) | heading  2.3° | jerk 0.030 | success  98.4%
+    1100000 steps     231s | val return +131.78 | xtrack  10.6 cm (steady  9.7) | heading  2.5° | jerk 0.031 | success  95.3%
+    1200000 steps     251s | val return +158.26 | xtrack   8.7 cm (steady  7.1) | heading  2.5° | jerk 0.025 | success  98.4%  *best
+    1300000 steps     272s | val return +159.07 | xtrack   9.1 cm (steady  7.9) | heading  2.4° | jerk 0.022 | success  96.9%  *best
+    1400000 steps     291s | val return +153.91 | xtrack   8.6 cm (steady  7.1) | heading  2.4° | jerk 0.027 | success  98.4%
+    1500000 steps     312s | val return +154.77 | xtrack   9.1 cm (steady  7.8) | heading  2.5° | jerk 0.023 | success  98.4%
+    1600000 steps     332s | val return +173.08 | xtrack   7.5 cm (steady  5.7) | heading  2.6° | jerk 0.025 | success  98.4%  *best
+    1700000 steps     354s | val return +173.55 | xtrack   7.5 cm (steady  5.8) | heading  2.6° | jerk 0.023 | success  98.4%  *best
+    1800000 steps     376s | val return +166.07 | xtrack   8.4 cm (steady  7.0) | heading  2.3° | jerk 0.025 | success  98.4%
+    1900000 steps     396s | val return +170.72 | xtrack   8.1 cm (steady  6.7) | heading  2.4° | jerk 0.022 | success  98.4%
+    2000000 steps     418s | val return +169.45 | xtrack   8.0 cm (steady  6.5) | heading  2.4° | jerk 0.023 | success  98.4%
+    2100000 steps     441s | val return +156.57 | xtrack   9.3 cm (steady  8.3) | heading  2.4° | jerk 0.021 | success  98.4%
+    2200000 steps     461s | val return +162.29 | xtrack   8.5 cm (steady  7.2) | heading  3.3° | jerk 0.022 | success  98.4%
+    2300000 steps     482s | val return +171.70 | xtrack   8.1 cm (steady  6.8) | heading  2.7° | jerk 0.015 | success 100.0%
+    2400000 steps     504s | val return +158.50 | xtrack   8.0 cm (steady  6.7) | heading  2.9° | jerk 0.019 | success 100.0%
+    2500000 steps     525s | val return +172.89 | xtrack   7.6 cm (steady  6.3) | heading  2.9° | jerk 0.017 | success 100.0%
+    2600000 steps     546s | val return +176.10 | xtrack   7.7 cm (steady  6.3) | heading  2.5° | jerk 0.016 | success 100.0%  *best
+    2700000 steps     567s | val return +173.10 | xtrack   7.9 cm (steady  6.5) | heading  2.4° | jerk 0.015 | success 100.0%
+    2800000 steps     587s | val return +169.58 | xtrack   8.4 cm (steady  7.3) | heading  2.4° | jerk 0.013 | success 100.0%
+    2900000 steps     610s | val return +170.42 | xtrack   8.4 cm (steady  7.3) | heading  2.4° | jerk 0.013 | success 100.0%
+    3000000 steps     634s | val return +157.62 | xtrack   9.5 cm (steady  8.7) | heading  2.3° | jerk 0.013 | success 100.0%
+    3006464 steps     640s | val return +157.19 | xtrack   9.5 cm (steady  8.7) | heading  2.3° | jerk 0.014 | success 100.0%
+
+saved best policy -> /tmp/claude-0/s/239216201435/scratchpad/pol/ppo2_ce12_s0.npz  (validation return +176.10); curve -> /tmp/claude-0/s/239216201435/scratchpad/pol/ppo2_ce12_s0_curve.csv
+Test it: python3 scripts/eval_controller.py --profile onion_dec --policy /tmp/claude-0/s/239216201435/scratchpad/pol/ppo2_ce12_s0.npz --mpc

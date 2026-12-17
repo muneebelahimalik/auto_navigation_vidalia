@@ -59,7 +59,7 @@ def main() -> None:
     ap.add_argument("--policy", default="", help="trained policy .npz (omit = baseline only)")
     ap.add_argument("--mpc", action="store_true", help="also evaluate the MPPI/MPC controller")
     ap.add_argument("--episodes", type=int, default=200)
-    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov"], default="soybean",
+    ap.add_argument("--profile", choices=["soybean", "onion", "onion_nov", "onion_dec"], default="soybean",
                     help="disturbance model to evaluate in (see train_rl.py --profile)")
     ap.add_argument("--seed-base", type=int, default=50_000)
     ap.add_argument("--csv", default="", metavar="PATH",

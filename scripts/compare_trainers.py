@@ -160,7 +160,7 @@ def plot_curves(profiles, res_dir: Path, weights, algos=ALGOS) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Compare ES / PPO / SAC steering policies")
-    ap.add_argument("--profile", action="append", choices=["soybean", "onion", "onion_nov"])
+    ap.add_argument("--profile", action="append", choices=["soybean", "onion", "onion_nov", "onion_dec"])
     ap.add_argument("--episodes", type=int, default=200)
     ap.add_argument("--seed-base", type=int, default=50_000)
     ap.add_argument("--policies", default="policies/trainers")

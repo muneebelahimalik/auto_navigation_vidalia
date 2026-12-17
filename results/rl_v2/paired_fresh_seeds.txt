@@ -1,0 +1,6 @@
+v2 - pursuit      xtrack_rmse_m    mean -1.28 cm  95% CI [-1.38, -1.18]  v2 better in 91 % of episodes
+v2 - pursuit      xtrack_steady_m  mean -0.97 cm  95% CI [-1.08, -0.87]  v2 better in 83 % of episodes
+v2 - MPC          xtrack_rmse_m    mean -1.64 cm  95% CI [-1.81, -1.47]  v2 better in 83 % of episodes
+v2 - MPC          xtrack_steady_m  mean -1.88 cm  95% CI [-2.15, -1.61]  v2 better in 72 % of episodes
+v2 - ppo_onion_s1 xtrack_rmse_m    mean -1.02 cm  95% CI [-1.14, -0.90]  v2 better in 81 % of episodes
+v2 - ppo_onion_s1 xtrack_steady_m  mean -0.78 cm  95% CI [-0.94, -0.62]  v2 better in 68 % of episodes

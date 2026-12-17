@@ -33,7 +33,7 @@ import numpy as np
 CONTROLLERS = {
     "PP": "--controller pursuit",
     "MPC": "--controller mpc --mpc-noise 0.10 --mpc-temp 0.1",
-    "RL": "--controller rl --policy policies/trainers/ppo_onion_s1.npz",
+    "RL": "--controller rl --policy policies/onion_v2.npz",
 }
 COMMON = ("python3 scripts/row_follow.py --auto --preset onion {ctrl} --speed 0.20 "
           "{sweep} --headland-arc-cap 4.5 --record --no-slam --save-scans 2")

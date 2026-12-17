@@ -33,7 +33,7 @@ is secondary and labelled as such.
 
 | Factor | Levels | Type | How it is handled |
 |---|---|---|---|
-| **Controller** | PP, MPC (noise 0.10, temp 0.1), RL (`ppo_onion_s1`) | Fixed, **treatment** | Randomised within session (Graeco-Latin square, §4) |
+| **Controller** | PP, MPC (noise 0.10, temp 0.1), RL (`onion_v2`, docs/RL_V2.md) | Fixed, **treatment** | Randomised within session (Graeco-Latin square, §4) |
 | **Crop establishment** | Transplanted (TP), direct-seeded (DS) | Fixed | Between fields — see confounding note below |
 | **Growth stage** | e.g. early / mid / late (defined by **measured** plant height, not date) | Fixed | One field visit per stage |
 | Field | ≥ 1 per establishment (ideally 2) | Random, nested in establishment | Block |
@@ -138,7 +138,7 @@ drop a controller from a session.
 |---|---|---|
 | Software | **One frozen git commit for the whole season** (tag it, e.g. `field-2026-12`) | `manifest.json` → `git_commit`, `git_dirty: false` |
 | Preset / speed | `--preset onion --speed 0.20`, `--headland-arc-cap 4.5`, `--no-slam`, `--save-scans 2` | Schedule commands |
-| Controller settings | MPC noise 0.10 / temp 0.1 / drift gain 0.05; RL `ppo_onion_s1` + slew 0.12 | Startup lines |
+| Controller settings | MPC noise 0.10 / temp 0.1 / drift gain 0.05; RL `onion_v2` + slew 0.12 | Startup lines |
 | LiDAR calibration | 1.035 m / 15.7° / 0.9° | Re-check with `diag_pitch_rings.py` if the mount is touched |
 | Loop health | ≥ 7 scans/s, 0 % half-scans | `bash scripts/field_speed_test.sh` once per field day |
 | Network | `sudo bash scripts/setup_lidar_network.sh` after every power-up | LiDAR validate passes |
